@@ -6,7 +6,7 @@ import type { ChangeOp, Issue, TripState } from "@/lib/domain/types";
 import { usePrefs } from "../Providers";
 import { useToast } from "../Toast";
 
-interface TripCtx {
+export interface TripCtx {
   tripId: string;
   state: TripState | null;
   issues: Issue[];
@@ -21,6 +21,8 @@ interface TripCtx {
 }
 
 const Ctx = createContext<TripCtx | null>(null);
+/** Exported for component tests. */
+export const TripContext = Ctx;
 export function useTrip() {
   const v = useContext(Ctx);
   if (!v) throw new Error("useTrip outside TripProvider");
