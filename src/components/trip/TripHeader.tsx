@@ -1,0 +1,35 @@
+"use client";
+
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { History, Users } from "lucide-react";
+import { useT } from "../Providers";
+import { useTrip } from "./TripProvider";
+
+export function TripHeader() {
+  const t = useT();
+  const { state, live, tripId } = useTrip();
+  const pathname = usePathname();
+  if (!state) return null;
+  const tr = state.trip;
+  const tab = (href: string, label: string, Icon: typeof History) => (
+    <Link href={href} className={`btn ${pathname.startsWith(href) ? "border-brand-500 text-brand-700 dark:text-brand-100" : ""}`}><Icon size={15} />{label}</Link>
+  );
+  return (
+    <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
+      <div className="min-w-0">
+        <h1 className="truncate text-2xl font-bold tracking-tight">{tr.name}</h1>
+        <p className="flex flex-wrap items-center gap-2 text-sm text-stone-500">
+          {tr.startDate && <span dir="ltr">{tr.startDate}{tr.endDate && tr.endDate !== tr.startDate ? ` – ${tr.endDate}` : ""}</span>}
+          <span className="chip bg-stone-100 text-stone-700 dark:bg-stone-800 dark:text-stone-300">{t(`trips.role.${tr.role}`)}</span>
+          {tr.status === "archived" && <span className="chip bg-stone-200 text-stone-700">{t("trips.archived")}</span>}
+          <span className="inline-flex items-center gap-1 text-xs"><span className={`h-2 w-2 rounded-full ${live ? "bg-emerald-500" : "bg-stone-400"}`} />{live ? t("common.live") : t("common.offline")}</span>
+        </p>
+      </div>
+      <div className="flex gap-2">
+        {tab(`/trips/${tripId}/history`, t("nav.history"), History)}
+        {tab(`/trips/${tripId}/people`, t("nav.people"), Users)}
+      </div>
+    </div>
+  );
+}

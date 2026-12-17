@@ -110,8 +110,9 @@ const COLUMN: Record<string, string> = {
 export async function writeLocation(sql: Sql, tripId: string, existingId: string | null, loc: NonNullable<ItemFields["location"]>): Promise<string> {
   if (existingId) {
     await sql.query(
-      `update public.locations set name = $2, address = coalesce($3, address), lat = coalesce($4, lat), lng = coalesce($5, lng),
-         website = coalesce($6, website) where id = $1`,
+      `update public.locations set name = $2, address = coalesce($3, address),
+         coordinates_source = case when $4::float8 is distinct from lat or $5::float8 is distinct from lng then 'user' else coordinates_source end,
+         lat = coalesce($4, lat), lng = coalesce($5, lng), website = coalesce($6, website) where id = $1`,
       [existingId, loc.name, loc.address ?? null, loc.lat ?? null, loc.lng ?? null, loc.website ?? null],
     );
     return existingId;

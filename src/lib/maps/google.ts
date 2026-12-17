@@ -25,12 +25,17 @@ export function createGoogleMapProvider(apiKey: string): MapProvider {
         }),
       });
       if (!res.ok) throw new Error(`Google Places search failed (${res.status})`);
-      const data = (await res.json()) as { places?: Record<string, any>[] };
-      return (data.places ?? []).map((p): PlaceResult => ({
+      const data = (await res.json()) as {
+        places?: {
+          id?: string; displayName?: { text?: string }; formattedAddress?: string; location?: { latitude: number; longitude: number };
+          rating?: number; currentOpeningHours?: { openNow?: boolean }; googleMapsUri?: string; regularOpeningHours?: { weekdayDescriptions?: string[] }; websiteUri?: string;
+        }[];
+      };
+      return (data.places ?? []).filter((p) => p.location).map((p): PlaceResult => ({
         name: p.displayName?.text ?? "Unnamed place",
         address: p.formattedAddress ?? null,
-        lat: p.location?.latitude,
-        lng: p.location?.longitude,
+        lat: p.location!.latitude,
+        lng: p.location!.longitude,
         providerPlaceId: p.id ?? null,
         rating: p.rating ?? null,
         openNow: p.currentOpeningHours?.openNow ?? null,
