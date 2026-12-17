@@ -26,7 +26,13 @@ lucide icons, vitest. Supabase Postgres schema with RLS (`supabase/migrations`).
 - **Local (default):** PGlite, a real Postgres compiled to WebAssembly, runs inside the Next.js
   server. It runs `supabase/local/00_auth_stub.sql` (a minimal `auth` schema with `auth.uid()`,
   `auth.users` and the `authenticated` role) and then the same migrations Supabase would.
-- **Supabase:** `SUPABASE_DB_URL` switches to postgres.js. Written but not yet run against a real project.
+- **Hosted Postgres:** `DATABASE_URL` (or `SUPABASE_DB_URL` / `POSTGRES_URL` / `NETLIFY_DATABASE_URL`)
+  switches to postgres.js. On first use it applies the migrations itself under an advisory lock.
+  On a plain Postgres (Neon) it runs the auth stub first, which needs no superuser rights; on
+  Supabase (detected by the `supabase_admin` role) it skips the stub. Tested against a real
+  Postgres 16 with a non-superuser owner; not yet run against Supabase itself.
+- On a serverless host (Vercel, Netlify) without a database URL the app refuses to start rather
+  than keep data on a temporary disk. See DEPLOY.md.
 
 `asUser` opens a transaction, sets `request.jwt.claims` to `{"sub": userId, "role": "authenticated"}`
 and `set local role authenticated`, exactly like Supabase's PostgREST does. So permissions are
@@ -92,13 +98,18 @@ links out to Google Maps (no key needed); an embedded Google map appears only wi
 ## Realtime
 
 `src/lib/realtime/bus.ts` (Node EventEmitter) + `GET /api/trips/:id/events` (SSE). Works for one
-server process only. With Supabase, replace with Realtime channels on `itinerary_items` and
-`change_sets`.
+server process only, so `realtimeMode()` uses it only locally. On a serverless host or with a
+hosted database the trip state response says `realtime: "poll"` and open pages re-fetch every
+20 seconds while visible and when they come back into view; the SSE route returns 204 there.
+Planned upgrade: Supabase Realtime channels on `itinerary_items` and `change_sets`.
 
 ## Auth
 
-Local: an HMAC-signed `trippy_session` cookie naming one of three demo users, chosen on
-`/signin`. Disabled automatically when `SUPABASE_DB_URL` is set. Supabase Auth (email magic
+An HMAC-signed `trippy_session` cookie naming one of three demo users, chosen on `/signin`.
+Three modes (`signInMode()`): `local` (no hosted database: no password), `password`
+(`TRIPPY_ACCESS_PASSWORD` set: the shared password is checked before the travellers are listed
+and again when the cookie is issued; the password is part of the cookie key, so changing it signs
+everyone out) and `off` (hosted without a password: sign-in refused). Supabase Auth (email magic
 link / OAuth) replaces it; `withUser` in `src/lib/auth/api.ts` is the single place to swap.
 
 ## UI

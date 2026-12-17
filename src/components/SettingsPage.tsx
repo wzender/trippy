@@ -56,12 +56,12 @@ export function SettingsPage({ user }: { user: { displayName: string } }) {
             {row(t("settings.ai"), status.ai.label, status.ai.simulated ? "sim" : "ok", status.ai.note ?? (status.ai.simulated ? null : t("common.untested")))}
             {row(t("settings.maps"), status.maps.configured ? status.maps.label : t("common.notConfigured"), status.maps.configured ? "ok" : "off",
               status.maps.configured ? t("common.untested") : null)}
-            {row(t("settings.realtime"), t("settings.realtimeLocal"), "sim")}
-            {row(t("settings.auth"), status.auth.kind === "local-demo" ? t("settings.authLocal") : t("common.notConfigured"), "sim")}
+            {row(t("settings.realtime"), status.realtime.kind === "polling" ? t("settings.realtimePoll") : t("settings.realtimeLocal"), "sim")}
+            {row(t("settings.auth"), status.auth.kind === "local-demo" ? t("settings.authLocal") : status.auth.kind === "shared-password" ? t("settings.authShared") : t("common.notConfigured"), "sim")}
           </ul>
         )}
       </section>
-      {status?.auth.kind === "local-demo" && (
+      {(status?.auth.kind === "local-demo" || status?.auth.kind === "shared-password") && (
         <section className="card flex flex-wrap items-center justify-between gap-2 p-4 text-sm">
           <span>{msg ?? ""}</span>
           <button className="btn-danger" onClick={async () => {

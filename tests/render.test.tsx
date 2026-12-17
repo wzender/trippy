@@ -25,7 +25,7 @@ beforeAll(async () => { s = await state(await freshDb()); });
 function render(node: React.ReactNode, locale: Locale = "en", canEdit = true) {
   const ctx: TripCtx = {
     tripId: TRIP, state: s, issues: validateItinerary(s), error: null, live: true, canEdit, isOwner: canEdit,
-    refresh: async () => {}, applyChange: async () => true, undo: async () => true,
+    refresh: async () => true, applyChange: async () => true, undo: async () => true,
   };
   return renderToString(<Providers initialLocale={locale}><TripContext.Provider value={ctx}>{node}</TripContext.Provider></Providers>);
 }

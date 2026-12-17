@@ -5,9 +5,9 @@ import { getDb } from "@/lib/db";
 import { publish } from "@/lib/realtime/bus";
 import { DEMO_TRIP_ID, resetDemoTrip } from "@/lib/services/seed";
 
-/** Local development only: restores the Japan demo trip to its original plan. */
+/** Restores the Japan demo trip to its original plan (demo sign-in modes only). */
 export const POST = withUser(async () => {
-  if (!localAuthEnabled()) return NextResponse.json({ error: "Only available in local development" }, { status: 403 });
+  if (!localAuthEnabled()) return NextResponse.json({ error: "Only available with demo sign-in" }, { status: 403 });
   await resetDemoTrip(getDb());
   publish({ tripId: DEMO_TRIP_ID, type: "trip.changed" });
   return { ok: true };

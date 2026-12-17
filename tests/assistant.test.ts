@@ -1,11 +1,11 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import type { PGliteDatabase } from "@/lib/db/pglite";
+import type { Database } from "@/lib/db";
 import { getAiProvider, sendAssistantMessage } from "@/lib/ai/assistant";
 import { runTool, type ToolRunContext } from "@/lib/ai/tools";
 import { approveChange } from "@/lib/services/changeSets";
 import { byTitle, EDITOR, freshDb, OWNER, state, TRIP, VIEWER } from "./helpers";
 
-let db: PGliteDatabase;
+let db: Database;
 beforeAll(async () => { db = await freshDb(); });
 afterAll(async () => { await db.close(); });
 beforeEach(() => { delete process.env.AI_PROVIDER; delete process.env.ANTHROPIC_API_KEY; delete process.env.OPENAI_API_KEY; });

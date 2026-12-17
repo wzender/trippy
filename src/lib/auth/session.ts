@@ -1,30 +1,55 @@
-import { createHmac, timingSafeEqual } from "node:crypto";
+import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { cookies } from "next/headers";
-import { getDb } from "@/lib/db";
+import { databaseUrl, getDb, onServerlessHost } from "@/lib/db";
 import { ensureSeeded } from "@/lib/services/seed";
 
 /**
- * LOCAL DEVELOPMENT SIGN-IN (not real authentication).
+ * DEMO SIGN-IN (not real per-person authentication).
  *
- * Phase 1 runs without a Supabase project, so people "sign in" by picking one of
- * the local demo travellers. The choice is kept in a signed cookie and every
- * database request runs as that user under row-level security. Production
- * sign-in is planned through Supabase Auth (see SECURITY.md); this mode is
- * refused when SUPABASE_DB_URL is set.
+ * Supabase Auth isn't built yet, so people "sign in" by picking one of the demo
+ * travellers. The choice is kept in a signed cookie and every database request runs
+ * as that user under row-level security.
+ *
+ * Modes:
+ * - "local":    local development (no hosted database). No password.
+ * - "password": TRIPPY_ACCESS_PASSWORD is set. Everyone first enters that one shared
+ *               password, then picks a traveller. This is how a hosted copy is protected.
+ * - "off":      a hosted database or serverless host without TRIPPY_ACCESS_PASSWORD.
+ *               Sign-in is refused, so a public web address never opens the trips to anyone.
  */
 export const COOKIE = "trippy_session";
 
-function secret() {
-  const s = process.env.LOCAL_AUTH_SECRET;
-  if (s && s.length >= 16) return s;
-  if (process.env.NODE_ENV === "production" && process.env.SUPABASE_DB_URL) {
-    throw new Error("LOCAL_AUTH_SECRET is required");
-  }
-  return "trippy-local-development-secret-not-for-production";
+export type SignInMode = "local" | "password" | "off";
+
+function accessPassword(): string | undefined {
+  return process.env.TRIPPY_ACCESS_PASSWORD || undefined;
+}
+
+export function signInMode(): SignInMode {
+  if (accessPassword()) return "password";
+  if (databaseUrl() || onServerlessHost()) return "off";
+  return "local";
+}
+
+export function localAuthEnabled() {
+  return signInMode() !== "off";
+}
+
+const DEV_SECRET = "trippy-local-development-secret-not-for-production";
+
+/**
+ * Cookie signing key. Uses LOCAL_AUTH_SECRET when set; otherwise, on a host, the database
+ * connection string (already a secret). The access password is mixed in, so changing the
+ * password signs everyone out.
+ */
+function key(): Buffer {
+  const explicit = process.env.LOCAL_AUTH_SECRET;
+  const base = explicit && explicit.length >= 16 ? explicit : databaseUrl() ?? DEV_SECRET;
+  return createHash("sha256").update(`trippy-session-v2\0${base}\0${accessPassword() ?? ""}`).digest();
 }
 
 export function sign(userId: string): string {
-  const mac = createHmac("sha256", secret()).update(userId).digest("base64url");
+  const mac = createHmac("sha256", key()).update(userId).digest("base64url");
   return `${userId}.${mac}`;
 }
 
@@ -39,8 +64,13 @@ export function verify(value: string | undefined): string | null {
   return /^[0-9a-f-]{36}$/.test(userId) ? userId : null;
 }
 
-export function localAuthEnabled() {
-  return !process.env.SUPABASE_DB_URL;
+/** True when no password is needed, or the given one matches TRIPPY_ACCESS_PASSWORD. */
+export function checkAccessPassword(given: string | undefined): boolean {
+  const expected = accessPassword();
+  if (!expected) return true;
+  const a = createHash("sha256").update(expected).digest();
+  const b = createHash("sha256").update(given ?? "").digest();
+  return timingSafeEqual(a, b);
 }
 
 export interface SessionUser {
@@ -50,10 +80,10 @@ export interface SessionUser {
 
 export async function getSessionUser(): Promise<SessionUser | null> {
   if (!localAuthEnabled()) return null;
-  await ensureSeeded(getDb());
   const store = await cookies();
   const id = verify(store.get(COOKIE)?.value);
   if (!id) return null;
+  await ensureSeeded(getDb());
   const rows = await getDb().asService((sql) =>
     sql.query<{ id: string; display_name: string }>(`select id, display_name from public.profiles where id = $1`, [id]));
   return rows[0] ? { id: rows[0].id, displayName: rows[0].display_name } : null;

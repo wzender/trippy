@@ -23,15 +23,20 @@ No accounts or keys are needed. Without configuration the app uses:
 
 | Piece | Local default | Real service (when configured) |
 | --- | --- | --- |
-| Database | PGlite: real Postgres in-process, files in `.data/pglite`, same migrations and row-level security as Supabase | Supabase Postgres via `SUPABASE_DB_URL` (adapter written, not yet tested) |
-| Sign-in | Local demo sign-in (pick a traveller). Not real authentication | Supabase Auth (Phase 1 follow-up) |
+| Database | PGlite: real Postgres in-process, files in `.data/pglite`, same migrations and row-level security as Supabase | Any hosted Postgres via `DATABASE_URL` (Neon tested against a real Postgres 16; Supabase written, untested) |
+| Sign-in | Local demo sign-in (pick a traveller). Not real authentication | Online: shared family password (`TRIPPY_ACCESS_PASSWORD`), then pick a traveller. Supabase Auth later |
 | AI assistant | **Offline demo assistant**: a rule-based stand-in, clearly labelled "simulated" in the app | Anthropic (`ANTHROPIC_API_KEY`) or OpenAI (`OPENAI_API_KEY` + `OPENAI_MODEL`); written, not yet tested live |
 | Maps | Schematic map from stored coordinates plus "Open in Google Maps" links; straight-line distances only | Google Places + Routes (`GOOGLE_MAPS_API_KEY`), Maps Embed (`NEXT_PUBLIC_GOOGLE_MAPS_EMBED_KEY`); written, not yet tested live |
-| Live sync | In-process event bus + Server-Sent Events (one server process) | Supabase Realtime (planned) |
+| Live sync | In-process event bus + Server-Sent Events (one server process) | Online: pages re-check every 20 s and on return to the app. Supabase Realtime later |
 
 Settings → Services in the app shows what is really connected.
 
 To try a real AI model, copy `.env.example` to `.env.local`, set `ANTHROPIC_API_KEY` (or the OpenAI pair) and restart.
+
+## Put it online (free)
+
+See [DEPLOY.md](DEPLOY.md): Vercel's free Hobby plan plus a free Neon Postgres database, protected
+by a family password. Netlify works too.
 
 ## Commands
 
@@ -40,6 +45,8 @@ npm run dev        # development server
 npm run build      # production build
 npm start          # run the production build
 npm test           # unit, database-security and render tests (vitest)
+# Same tests against a real Postgres server (throwaway databases):
+# TRIPPY_TEST_BACKEND=postgres TEST_DATABASE_URL=postgres://user:pw@host:5432/postgres npm test
 npm run typecheck  # TypeScript
 npm run lint       # ESLint
 npm run check      # all three
@@ -56,6 +63,7 @@ Reset the demo trip from Settings, or delete `.data/` to start from scratch.
 
 ## Documentation
 
+- [DEPLOY.md](DEPLOY.md): putting it online for free
 - [ARCHITECTURE.md](ARCHITECTURE.md): how the app is built and why
 - [DATABASE_SCHEMA.md](DATABASE_SCHEMA.md): tables, security policies and triggers
 - [SECURITY.md](SECURITY.md): secrets, permissions, AI safety and known gaps

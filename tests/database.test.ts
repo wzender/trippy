@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import type { PGliteDatabase } from "@/lib/db/pglite";
+import type { Database } from "@/lib/db";
 import {
   applyManualChange, approveChange, listChangeSets, proposeChange, rejectChange, undoChange,
 } from "@/lib/services/changeSets";
@@ -7,7 +7,7 @@ import { acceptInvite, createInvite, createTrip, deleteTrip, duplicateTrip, list
 import { bus } from "@/lib/realtime/bus";
 import { byTitle, EDITOR, freshDb, OUTSIDER, OWNER, state, TRIP, VIEWER } from "./helpers";
 
-let db: PGliteDatabase;
+let db: Database;
 beforeAll(async () => { db = await freshDb(); });
 afterAll(async () => { await db.close(); });
 

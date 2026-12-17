@@ -4,9 +4,9 @@ import { simulateChange } from "@/lib/domain/changes";
 import { reorderOps } from "@/lib/domain/reorder";
 import type { TripState } from "@/lib/domain/types";
 import { byTitle, freshDb, state } from "./helpers";
-import type { PGliteDatabase } from "@/lib/db/pglite";
+import type { Database } from "@/lib/db";
 
-let db: PGliteDatabase;
+let db: Database;
 let s: TripState;
 beforeAll(async () => { db = await freshDb(); s = await state(db); });
 afterAll(async () => { await db.close(); });

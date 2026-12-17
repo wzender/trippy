@@ -14,7 +14,7 @@ export interface TripCtx {
   live: boolean;
   canEdit: boolean;
   isOwner: boolean;
-  refresh(): Promise<void>;
+  refresh(): Promise<boolean>;
   /** Applies a person's edit. Shows the outcome and an Undo action. Returns true when saved. */
   applyChange(ops: ChangeOp[], summary: string): Promise<boolean>;
   undo(changeSetId: string): Promise<boolean>;
@@ -40,20 +40,30 @@ export function TripProvider({ tripId, children }: { tripId: string; children: R
   const [live, setLive] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
+  const [realtime, setRealtime] = useState<"sse" | "poll" | null>(null);
+
   const refresh = useCallback(async () => {
     try {
-      const r = await api<{ state: TripState; issues: Issue[] }>(`/api/trips/${tripId}/state`);
+      const r = await api<{ state: TripState; issues: Issue[]; realtime?: "sse" | "poll" }>(`/api/trips/${tripId}/state`);
       setState(r.state);
       setIssues(r.issues);
+      setRealtime(r.realtime ?? "sse");
       setError(null);
+      return true;
     } catch (e) {
       setError((e as Error).message);
+      return false;
     }
   }, [tripId]);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- initial load of the trip
     refresh();
+  }, [refresh]);
+
+  // Instant updates from a single long-running server.
+  useEffect(() => {
+    if (realtime !== "sse") return;
     const es = new EventSource(`/api/trips/${tripId}/events`);
     es.onopen = () => setLive(true);
     es.onerror = () => setLive(false);
@@ -64,7 +74,27 @@ export function TripProvider({ tripId, children }: { tripId: string; children: R
       timer.current = setTimeout(refresh, 150);
     };
     return () => es.close();
-  }, [tripId, refresh]);
+  }, [tripId, refresh, realtime]);
+
+  // Hosted (serverless) copies: re-check while the page is visible and when it comes back into view.
+  useEffect(() => {
+    if (realtime !== "poll") return;
+    const tick = async () => {
+      if (document.visibilityState !== "visible") return;
+      setLive(await refresh());
+    };
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- the first load succeeded, so updates are on
+    setLive(true);
+    const id = setInterval(tick, 20000);
+    const onVisible = () => { if (document.visibilityState === "visible") void tick(); };
+    document.addEventListener("visibilitychange", onVisible);
+    window.addEventListener("online", onVisible);
+    return () => {
+      clearInterval(id);
+      document.removeEventListener("visibilitychange", onVisible);
+      window.removeEventListener("online", onVisible);
+    };
+  }, [realtime, refresh]);
 
   const undo = useCallback(async (changeSetId: string) => {
     try {

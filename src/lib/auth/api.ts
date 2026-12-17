@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { ZodError } from "zod";
+import { ConfigError } from "@/lib/db";
 import { ChangeError } from "@/lib/services/changeSets";
 import { getSessionUser, type SessionUser } from "./session";
 
@@ -29,6 +30,7 @@ export function errorResponse(e: unknown): Response {
       canApply: e.simulation.canApply, opErrors: e.simulation.opErrors, introduced: e.simulation.introduced,
       resolved: e.simulation.resolved, previews: e.simulation.previews } : undefined }, { status: e.status });
   }
+  if (e instanceof ConfigError) return NextResponse.json({ error: e.message }, { status: 503 });
   if (e instanceof HttpError) return NextResponse.json({ error: e.message }, { status: e.status });
   if (e instanceof ZodError) return NextResponse.json({ error: e.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; ") }, { status: 400 });
   const msg = e instanceof Error ? e.message : String(e);

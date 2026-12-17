@@ -97,6 +97,8 @@ export async function ensureSeeded(db: Database) {
   const g = globalThis as unknown as { __trippySeeded?: Promise<void> };
   if (!g.__trippySeeded) {
     g.__trippySeeded = db.asService(async (sql) => {
+      // Several serverless instances may start at once; only one seeds.
+      await sql.query(`select pg_advisory_xact_lock(724031002)`);
       const exists = await sql.query(`select 1 from auth.users where id = $1`, [DEMO_USERS[0].id]);
       if (exists.length) return;
       for (const u of DEMO_USERS) {

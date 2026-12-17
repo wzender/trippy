@@ -1,4 +1,16 @@
 import { EventEmitter } from "node:events";
+import { databaseUrl, onServerlessHost } from "@/lib/db/config";
+
+/**
+ * "sse": one long-running server (local development, `npm start`): instant updates through
+ *        server-sent events from the in-process bus below.
+ * "poll": serverless hosts or a shared hosted database, where requests land on different
+ *        instances and long-lived connections cost compute time: open pages re-check the trip
+ *        every 20 seconds while visible and whenever the app comes back into view.
+ */
+export function realtimeMode(): "sse" | "poll" {
+  return onServerlessHost() || databaseUrl() ? "poll" : "sse";
+}
 
 export interface TripEvent {
   tripId: string;
@@ -13,8 +25,8 @@ export interface TripEvent {
  * trip page listens through a server-sent-events stream.
  *
  * Limitation: this only reaches browsers connected to the same server process.
- * A multi-instance deployment (e.g. Vercel) needs Supabase Realtime instead;
- * see ARCHITECTURE.md.
+ * Hosted deployments use polling instead (realtimeMode); Supabase Realtime is the
+ * planned upgrade, see ARCHITECTURE.md.
  */
 const g = globalThis as unknown as { __trippyBus?: EventEmitter };
 export const bus: EventEmitter = g.__trippyBus ?? (g.__trippyBus = new EventEmitter().setMaxListeners(200));
