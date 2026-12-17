@@ -21,10 +21,14 @@ Read ARCHITECTURE.md and IMPLEMENTATION_STATUS.md first.
 
 ## Code layout
 - `supabase/migrations/` schema + RLS (also run by the local PGlite database). Add a new numbered
-  migration; don't edit applied ones once a real Supabase project exists.
+  migration; never edit one that has run on the live Neon database (0001 and, once deployed, 0002).
 - `src/lib/domain/` pure logic (types, time, validation, change simulation). No I/O.
 - `src/lib/services/` database access, always through `db.asUser(userId, …)` so RLS applies.
-  `asService` is only for seeding and sign-in lookups.
+  `asService` is only for seeding, sign-in, rate limits and connection checks.
+- `src/lib/auth/` sign-in (Google OIDC, accounts, session cookies). `src/lib/security/` rate limits
+  and security headers; `src/proxy.ts` sets the per-request CSP nonce.
+- `src/lib/realtime/` live updates (in-process bus, Postgres NOTIFY/LISTEN).
+- `src/lib/client/offline.ts` the phone-side cache and outbox for offline edits.
 - `src/lib/ai/` provider-independent assistant; `providers/` holds Anthropic, OpenAI and the mock.
 - `src/lib/maps/` map provider abstraction (Google, none).
 - `src/app/api/` route handlers (thin: parse with zod, call a service).
@@ -34,6 +38,10 @@ Read ARCHITECTURE.md and IMPLEMENTATION_STATUS.md first.
 ## Checks
 Run `npm run check` and `npm run build` before committing. Add tests in `tests/` for any change to
 validation, locked-event protection, permissions or the change pipeline.
+
+## Deploying
+Every push to `main` deploys to the live site the family uses. Work on a branch; merging to
+`main` is the owner's decision.
 
 ## Insert with RLS
 Don't use `insert … returning` on `trips`: the select policy runs before the owner row exists.

@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { withUser } from "@/lib/auth/api";
 import { getDb } from "@/lib/db";
+import { limit } from "@/lib/security/rateLimit";
 import { createInvite, listInvites, revokeInvite } from "@/lib/services/trips";
 
 type Ctx = { params: Promise<{ tripId: string }> };
@@ -14,6 +15,7 @@ export const GET = withUser(async (user, _req: Request, ctx: Ctx) => {
 export const POST = withUser(async (user, req: Request, ctx: Ctx) => {
   const { tripId } = await ctx.params;
   const { role } = z.object({ role: z.enum(["editor", "viewer"]) }).parse(await req.json());
+  await limit(getDb(), "invites", user.id);
   return { token: await createInvite(getDb(), user.id, tripId, role) };
 });
 

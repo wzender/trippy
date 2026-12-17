@@ -63,7 +63,7 @@ MVP. PGlite keeps the real schema and policies under test without any external s
 5. **Audit.** Every applied op writes an `audit_logs` row (actor, source manual/ai/undo, before/after).
 6. **Undo.** Undo applies the stored inverse ops as a new change set (`source = undo`), and is
    refused if the affected items changed afterwards.
-7. **Notify.** The realtime bus publishes the event; open browsers refetch through SSE.
+7. **Notify.** The realtime bus publishes the event (and a Postgres NOTIFY when hosted); open browsers refetch through SSE.
 
 Locked events are protected in the domain layer, the AI tool layer and by the
 `protect_locked_items` trigger in Postgres.
@@ -97,26 +97,66 @@ links out to Google Maps (no key needed); an embedded Google map appears only wi
 
 ## Realtime
 
-`src/lib/realtime/bus.ts` (Node EventEmitter) + `GET /api/trips/:id/events` (SSE). Works for one
-server process only, so `realtimeMode()` uses it only locally. On a serverless host or with a
-hosted database the trip state response says `realtime: "poll"` and open pages re-fetch every
-20 seconds while visible and when they come back into view; the SSE route returns 204 there.
-Planned upgrade: Supabase Realtime channels on `itinerary_items` and `change_sets`.
+`realtimeMode()` in `src/lib/realtime/bus.ts` picks one of three:
+
+- `sse` (one server process, local development): the in-process EventEmitter feeds
+  `GET /api/trips/:id/events` (server-sent events).
+- `live` (hosted Postgres with a direct connection): after a change commits, `publish()` sends a
+  Postgres `NOTIFY trippy_events` with the trip id (no content) and the sending instance's id.
+  Each serverless instance with an open stream holds one shared `LISTEN` connection on the
+  unpooled URL (`src/lib/realtime/listener.ts`, `listenDatabaseUrl()`), passes notifications to
+  its streams and closes the connection 30 s after the last stream ends. Streams close after
+  270 s (inside Vercel's 300 s limit) and the browser reconnects after 2 s.
+- `poll` (no direct connection, or `TRIPPY_REALTIME=poll`): the SSE route answers 204 and pages
+  re-fetch every 20 s while visible.
+
+In the browser (`TripProvider`) a stream is open only while the page is visible and has been
+touched in the last 10 minutes; otherwise it checks every 20 s. After any reconnect it re-fetches
+once, so nothing is missed while the stream was down. Events only say "this trip changed"; the
+page then loads the trip through RLS as usual.
+
+## Offline editing
+
+`src/lib/client/offline.ts` keeps, in IndexedDB on the phone, the last trip state loaded and an
+outbox of edits made without a connection. An offline edit is simulated with the same domain
+code the server uses (`simulateChange`), refused at once if it breaks a rule, otherwise shown
+immediately (the outbox is replayed on top of the last server state) and stored with a
+`clientChangeId` and the item versions it was made against. When the browser is back online the
+outbox is sent in order. The server saves a given `clientChangeId` once (unique index) and refuses
+an edit whose items changed meanwhile (409 with `conflict`); the page then shows that edit with
+**Try again** (re-checked against the current trip) and **Discard**. Later edits wait behind it.
+The service worker keeps the app's files and the last copy of each page, so the trip opens offline.
 
 ## Auth
 
-An HMAC-signed `trippy_session` cookie naming one of three demo users, chosen on `/signin`.
-Three modes (`signInMode()`): `local` (no hosted database: no password), `password`
-(`TRIPPY_ACCESS_PASSWORD` set: the shared password is checked before the travellers are listed
-and again when the cookie is issued; the password is part of the cookie key, so changing it signs
-everyone out) and `off` (hosted without a password: sign-in refused). Supabase Auth (email magic
-link / OAuth) replaces it; `withUser` in `src/lib/auth/api.ts` is the single place to swap.
+An HMAC-signed `trippy_session` cookie (`<userId>.<expiry>.<mac>`, 30 days). Modes
+(`signInMode()` in `src/lib/auth/session.ts`):
+
+- `google`: `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` set. `/api/auth/google` starts an
+  OpenID Connect authorization-code flow with PKCE (state, nonce and verifier in a signed
+  10-minute cookie); `/api/auth/google/callback` swaps the code for the ID token directly with
+  Google, checks its claims (`src/lib/auth/google.ts`) and finds or creates the account
+  (`src/lib/auth/accounts.ts`, table `user_identities`). New accounts only for the owner, allowed
+  addresses or a usable invite link (`next=/invite/<token>` is carried through the round trip).
+- `password`: shared `TRIPPY_ACCESS_PASSWORD`, then pick a demo traveller (before Google is set up).
+- `local`: no hosted database; pick a demo traveller.
+- `off`: hosted without either; sign-in refused.
+
+`withUser` in `src/lib/auth/api.ts` turns the cookie into a user for every route handler.
+`isAdmin` (the owner email in `google` mode) gates the demo reset and Test connection.
+
+## Security headers and limits
+
+`src/proxy.ts` gives each page a Content Security Policy with a fresh nonce (Next.js adds it to
+its own scripts; the root layout adds it to the theme script). `next.config.ts` adds the other
+security headers to every response. Rate limits (`src/lib/security/rateLimit.ts`) are fixed
+windows in the `rate_limits` table, so they hold across serverless instances.
 
 ## UI
 
 App Router groups: `(app)` requires a user and renders `AppShell` (sidebar on desktop, bottom nav
-on mobile). Trip pages share `TripProvider` (state, issues, live flag, `applyChange`, `undo`).
+on mobile). Trip pages share `TripProvider` (state, issues, live flag, offline outbox, `applyChange`, `undo`).
 Itinerary views: timeline (drag and drop with dnd-kit; locked items are fixed), list, calendar
 (hour grid) and map. i18n: `src/lib/i18n/dictionaries.ts` (English, Hebrew), locale in a cookie,
 `<html dir="rtl">` for Hebrew. Theme: light/dark/system in localStorage. PWA: `app/manifest.ts`,
-`public/sw.js` (cache static assets and last-seen pages; production only).
+`public/sw.js` (cache static assets and last-seen pages; production only; never API responses).

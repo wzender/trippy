@@ -58,7 +58,7 @@ export async function updateTrip(db: Database, userId: string, tripId: string, i
         input.defaultCurrency ?? null, input.defaultLanguage ?? null, input.defaultTimezone ?? null]);
     if (rows.length === 0) throw new ChangeError("Trip not found or you can't edit it", 403);
   });
-  publish({ tripId, type: "trip.changed", actorId: userId });
+  await publish({ tripId, type: "trip.changed", actorId: userId });
 }
 
 export async function setArchived(db: Database, userId: string, tripId: string, archived: boolean) {

@@ -5,7 +5,7 @@ import { ChangeError } from "@/lib/services/changeSets";
 import { getSessionUser, type SessionUser } from "./session";
 
 export class HttpError extends Error {
-  constructor(readonly status: number, message: string) {
+  constructor(readonly status: number, message: string, readonly retryAfter?: number) {
     super(message);
   }
 }
@@ -26,12 +26,14 @@ export function withUser<A extends unknown[]>(fn: (user: SessionUser, ...args: A
 
 export function errorResponse(e: unknown): Response {
   if (e instanceof ChangeError) {
-    return NextResponse.json({ error: e.message, validation: e.simulation ? {
+    return NextResponse.json({ error: e.message, conflict: e.conflict, validation: e.simulation ? {
       canApply: e.simulation.canApply, opErrors: e.simulation.opErrors, introduced: e.simulation.introduced,
       resolved: e.simulation.resolved, previews: e.simulation.previews } : undefined }, { status: e.status });
   }
   if (e instanceof ConfigError) return NextResponse.json({ error: e.message }, { status: 503 });
-  if (e instanceof HttpError) return NextResponse.json({ error: e.message }, { status: e.status });
+  if (e instanceof HttpError) {
+    return NextResponse.json({ error: e.message }, { status: e.status, headers: e.retryAfter ? { "Retry-After": String(e.retryAfter) } : undefined });
+  }
   if (e instanceof ZodError) return NextResponse.json({ error: e.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; ") }, { status: 400 });
   const msg = e instanceof Error ? e.message : String(e);
   if (/row-level security|permission denied/i.test(msg)) return NextResponse.json({ error: "You don't have permission to do that" }, { status: 403 });

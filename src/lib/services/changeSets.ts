@@ -6,6 +6,8 @@ import { ensureDayRow, loadTripState, updateItemRow, writeLocation } from "./rep
 import { z } from "zod";
 
 export class ChangeError extends Error {
+  /** Titles of activities someone else changed meanwhile (an offline edit that no longer fits). */
+  conflict?: string[];
   constructor(message: string, readonly status = 400, readonly simulation?: Simulation) {
     super(message);
   }
@@ -139,15 +141,15 @@ async function executeOps(sql: Sql, state: TripState, ops: ChangeOp[], actorId: 
 
 async function insertChangeSet(
   sql: Sql, tripId: string, userId: string, source: ChangeSource, status: string, summary: string, sim: Simulation,
-  extra: { conversationId?: string | null; undoes?: string | null } = {},
+  extra: { conversationId?: string | null; undoes?: string | null; clientChangeId?: string | null } = {},
 ): Promise<string> {
   const rows = await sql.query<{ id: string }>(
     `insert into public.change_sets (trip_id, source, status, summary, ops, inverse_ops, expected_versions, validation, conversation_id,
-       undoes_change_set_id, created_by, decided_by, decided_at)
-     values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) returning id`,
+       undoes_change_set_id, created_by, decided_by, decided_at, client_change_id)
+     values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14) returning id`,
     [tripId, source, status, summary, JSON.stringify(sim.ops), JSON.stringify(sim.inverseOps), JSON.stringify(sim.expectedVersions),
       JSON.stringify(summarize(sim)), extra.conversationId ?? null, extra.undoes ?? null, userId,
-      status === "applied" ? userId : null, status === "applied" ? new Date().toISOString() : null],
+      status === "applied" ? userId : null, status === "applied" ? new Date().toISOString() : null, extra.clientChangeId ?? null],
   );
   return rows[0].id;
 }
@@ -169,21 +171,46 @@ export async function previewChange(db: Database, userId: string, tripId: string
   });
 }
 
+export interface ManualChangeOptions {
+  /** Id the phone gave an edit it saved while offline. A repeat of the same id is not applied twice. */
+  clientChangeId?: string;
+  /**
+   * Versions of the activities as the phone last saw them. If any of them changed since (someone
+   * else edited it while this phone was offline), the edit is refused with a conflict.
+   */
+  expectedVersions?: Record<string, number>;
+}
+
 /**
  * A person's own edit: checked and applied at once. Blocking problems (a
  * locked event, a missed departure, the return-to-port deadline) refuse the
  * change; warnings are returned so the screen can show them.
  */
-export async function applyManualChange(db: Database, userId: string, tripId: string, ops: ChangeOp[], summary: string) {
+export async function applyManualChange(
+  db: Database, userId: string, tripId: string, ops: ChangeOp[], summary: string, opts: ManualChangeOptions = {},
+) {
   const result = await db.asUser(userId, async (sql) => {
     const state = await requireEditor(sql, tripId);
+    if (opts.clientChangeId) {
+      const prev = await sql.query<{ id: string; validation: ValidationSummary }>(
+        `select id, validation from public.change_sets where trip_id = $1 and client_change_id = $2`, [tripId, opts.clientChangeId]);
+      if (prev[0]) return { id: prev[0].id, validation: prev[0].validation, duplicate: true };
+    }
+    if (opts.expectedVersions) {
+      const stale = checkVersions(state, opts.expectedVersions);
+      if (stale.length) {
+        const err = new ChangeError(`Someone changed ${stale.join(", ")} while you were offline, so this edit wasn't saved.`, 409);
+        err.conflict = stale;
+        throw err;
+      }
+    }
     const sim = simulateChange(state, ops, "manual");
     if (!sim.canApply) throw new ChangeError(blockingMessage(sim), 409, sim);
-    const id = await insertChangeSet(sql, tripId, userId, "manual", "applied", summary, sim);
+    const id = await insertChangeSet(sql, tripId, userId, "manual", "applied", summary, sim, { clientChangeId: opts.clientChangeId });
     await executeOps(sql, state, sim.ops, userId, "manual", id);
-    return { id, validation: summarize(sim) };
+    return { id, validation: summarize(sim), duplicate: false };
   });
-  publish({ tripId, type: "trip.changed", changeSetId: result.id, actorId: userId });
+  if (!result.duplicate) await publish({ tripId, type: "trip.changed", changeSetId: result.id, actorId: userId });
   return result;
 }
 
@@ -197,7 +224,7 @@ export async function proposeChange(
     const id = await insertChangeSet(sql, tripId, userId, "ai", "proposed", summary, sim, { conversationId });
     return { id, validation: summarize(sim) };
   });
-  publish({ tripId, type: "change_set.proposed", changeSetId: result.id, actorId: userId });
+  await publish({ tripId, type: "change_set.proposed", changeSetId: result.id, actorId: userId });
   return result;
 }
 
@@ -223,7 +250,7 @@ export async function approveChange(db: Database, userId: string, tripId: string
     );
     return { id: changeSetId, validation: summarize(sim) };
   });
-  publish({ tripId, type: "trip.changed", changeSetId, actorId: userId });
+  await publish({ tripId, type: "trip.changed", changeSetId, actorId: userId });
   return result;
 }
 
@@ -237,7 +264,7 @@ export async function rejectChange(db: Database, userId: string, tripId: string,
     );
     if (rows.length === 0) throw new ChangeError("Proposal not found or already decided", 409);
   });
-  publish({ tripId, type: "trip.changed", changeSetId, actorId: userId });
+  await publish({ tripId, type: "trip.changed", changeSetId, actorId: userId });
 }
 
 /**
@@ -277,7 +304,7 @@ export async function undoChange(db: Database, userId: string, tripId: string, c
     await sql.query(`update public.change_sets set status = 'undone' where id = $1`, [changeSetId]);
     return { id, validation: summarize(sim) };
   });
-  publish({ tripId, type: "trip.changed", changeSetId: result.id, actorId: userId });
+  await publish({ tripId, type: "trip.changed", changeSetId: result.id, actorId: userId });
   return result;
 }
 

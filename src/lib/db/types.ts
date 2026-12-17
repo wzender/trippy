@@ -15,6 +15,8 @@ export interface Database {
   asUser<T>(userId: string, fn: (sql: Sql) => Promise<T>): Promise<T>;
   /** Privileged access for migrations, seeding and sign-in. Bypasses RLS. */
   asService<T>(fn: (sql: Sql) => Promise<T>): Promise<T>;
+  /** Sends a Postgres NOTIFY (hosted databases), delivered to every server that LISTENs. */
+  notify?(channel: string, payload: string): Promise<void>;
   close(): Promise<void>;
 }
 

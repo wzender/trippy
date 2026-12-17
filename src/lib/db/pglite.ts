@@ -1,3 +1,5 @@
+import { mkdirSync } from "node:fs";
+import path from "node:path";
 import { PGlite, type Transaction } from "@electric-sql/pglite";
 import { loadMigrations } from "./migrations";
 import { DbError, type Database, type Sql } from "./types";
@@ -31,6 +33,8 @@ export class PGliteDatabase implements Database {
   }
 
   static create(dataDir?: string) {
+    // PGlite creates only the last folder of the path; a fresh checkout has no .data folder yet.
+    if (dataDir) mkdirSync(path.dirname(dataDir), { recursive: true });
     return new PGliteDatabase(dataDir ? new PGlite(dataDir) : new PGlite(), dataDir);
   }
 

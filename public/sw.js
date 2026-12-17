@@ -1,6 +1,8 @@
-// trippy. offline shell. Caches the app's static assets so the installed app opens
-// without a connection. Trip data is not cached for offline editing yet (Phase 1 limit).
-const CACHE = "trippy-shell-v1";
+// trippy. offline shell. Keeps the app's files and the last copy of each page opened, so a trip
+// seen on this phone opens without a connection. The trip itself and edits made offline are kept
+// by the page in IndexedDB (src/lib/client/offline.ts) and sent when the connection returns.
+// API calls are never cached here.
+const CACHE = "trippy-shell-v2";
 const SHELL = ["/icons/icon-192.png", "/icons/icon-512.png", "/manifest.webmanifest"];
 
 self.addEventListener("install", (e) => {

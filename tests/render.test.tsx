@@ -26,6 +26,8 @@ function render(node: React.ReactNode, locale: Locale = "en", canEdit = true) {
   const ctx: TripCtx = {
     tripId: TRIP, state: s, issues: validateItinerary(s), error: null, live: true, canEdit, isOwner: canEdit,
     refresh: async () => true, applyChange: async () => true, undo: async () => true,
+    offline: false, cachedAt: null, pending: 0, syncing: false, conflict: null,
+    discardConflict: async () => {}, retryConflict: async () => {},
   };
   return renderToString(<Providers initialLocale={locale}><TripContext.Provider value={ctx}>{node}</TripContext.Provider></Providers>);
 }

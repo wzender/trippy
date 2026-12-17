@@ -99,6 +99,11 @@ export class PostgresDatabase implements Database {
     return (await this.client.begin(async (tx) => fn(this.wrap(tx)))) as T;
   }
 
+  async notify(channel: string, payload: string) {
+    await this.ready;
+    await this.client.unsafe(`select pg_notify($1, $2)`, [channel, payload]);
+  }
+
   async close() {
     await this.ready.catch(() => undefined);
     await this.client.end();

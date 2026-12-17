@@ -1,18 +1,28 @@
 import Anthropic from "@anthropic-ai/sdk";
 import type { AiProvider, ProviderInput } from "../types";
 
-const MODEL = process.env.ANTHROPIC_MODEL || "claude-opus-5-5";
+const DEFAULT_MODEL = "claude-opus-5-5";
 const MAX_TOOL_ROUNDS = 8;
+
+export interface AnthropicProviderOptions {
+  model?: string;
+  /** For tests: a stand-in for the network. */
+  fetch?: typeof fetch;
+  maxRetries?: number;
+}
 
 /**
  * Claude through the official Anthropic SDK, with a manual tool loop so every
  * tool call goes through our own validated code. Server-side only: the key is
  * read from ANTHROPIC_API_KEY and never sent to the browser.
  *
- * Not exercised against the live API in this project yet (no key was provided).
+ * The request shape and the tool loop are covered by tests against a recorded-style fake of the
+ * API (tests/providers.test.ts). The owner's "Test connection" button in Settings sends one real
+ * request with the real tools (src/lib/serviceChecks.ts).
  */
-export function createAnthropicProvider(apiKey: string): AiProvider {
-  const client = new Anthropic({ apiKey });
+export function createAnthropicProvider(apiKey: string, opts: AnthropicProviderOptions = {}): AiProvider {
+  const MODEL = opts.model || process.env.ANTHROPIC_MODEL || DEFAULT_MODEL;
+  const client = new Anthropic({ apiKey, ...(opts.fetch ? { fetch: opts.fetch } : {}), ...(opts.maxRetries !== undefined ? { maxRetries: opts.maxRetries } : {}) });
   return {
     id: "anthropic",
     label: `Anthropic Claude (${MODEL})`,

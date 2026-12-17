@@ -6,7 +6,7 @@ import type { Database } from "./types";
 
 export type { Database, Sql } from "./types";
 export { DbError } from "./types";
-export { ConfigError, databaseUrl, onServerlessHost } from "./config";
+export { ConfigError, databaseUrl, listenDatabaseUrl, onServerlessHost } from "./config";
 
 const globalForDb = globalThis as unknown as { __trippyDb?: Database };
 
